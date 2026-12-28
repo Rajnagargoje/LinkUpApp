@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { cloudinaryThumb } from '../../../utils/image';
 import { IonAlert, IonIcon, IonSpinner } from '@ionic/react';
 import { banOutline, personCircleOutline, shieldCheckmarkOutline } from 'ionicons/icons';
 import toast from 'react-hot-toast';
@@ -30,7 +31,7 @@ export default function BlockedUsersPage() {
     <div className="settings-intro"><span className="settings-eyebrow">YOUR BOUNDARIES</span><h1>A space you control.</h1><p>People you block cannot contact you through LinkUp.</p></div>
     {loading ? <SettingsLoading text="Loading blocked users…" /> : error && items.length === 0 ? <SettingsError text={error} retry={() => void load()} /> : items.length === 0 ? <div className="settings-empty"><IonIcon icon={shieldCheckmarkOutline} /><h2>No blocked users</h2><p>Anyone you block from a chat will appear here.</p></div> : <section className="settings-card blocked-users-list">
       {items.map(item => <div className="blocked-user" key={item.id}>
-        {item.profilePhoto ? <img src={item.profilePhoto} alt="" loading="lazy" /> : <IonIcon className="blocked-avatar" icon={personCircleOutline} />}
+        {item.profilePhoto ? <img src={cloudinaryThumb(item.profilePhoto, 120)} alt="" loading="lazy" decoding="async" /> : <IonIcon className="blocked-avatar" icon={personCircleOutline} />}
         <div><strong>{item.username}</strong><small><IonIcon icon={banOutline} />Blocked</small></div>
         <button className="settings-outline compact" disabled={busy !== null} onClick={() => setSelected(item)} aria-label={`Unblock ${item.username}`}>{busy === item.id ? <IonSpinner /> : 'Unblock'}</button>
       </div>)}

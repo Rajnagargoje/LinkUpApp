@@ -1,6 +1,7 @@
 import {
   IonAlert, IonAvatar, IonBackButton, IonButton, IonButtons, IonContent,
-  IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList,
+  IonFooter, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent,
+  IonInput, IonItem, IonLabel, IonList,
   IonPage, IonPopover, IonSpinner, IonToolbar,
 } from "@ionic/react";
 import {
@@ -21,6 +22,7 @@ import {
 } from "../../service/chatService";
 import { blockUser, reportUser, sendConnectionRequest, unfriend } from "../../service/connectionService";
 import socketService from "../../service/socketService";
+import { cloudinaryThumb } from "../../utils/image";
 import { formatChatTime, mergeChatMessages, notifyChatListChanged } from "../../utils/chatPresentation";
 import "./FriendChatPage.scss";
 
@@ -48,6 +50,9 @@ const FriendChatPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [connected, setConnected] = useState(socketService.isConnected());
+  const [olderPage, setOlderPage] = useState(0);
+  const [hasOlder, setHasOlder] = useState(false);
+  const conversationKnown = useRef(!!location.state?.conversation);
   const [menuEvent, setMenuEvent] = useState<Event | null>(null);
   const [action, setAction] = useState<FriendAction | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -115,13 +120,18 @@ const FriendChatPage: React.FC = () => {
     if (showLoading) setLoading(true);
     const promise = (async () => {
       const [chats, historyResult] = await Promise.allSettled([
-        getMyConversations(), getConversationMessages(numericId, 0, 50),
+        conversationKnown.current ? Promise.resolve(null) : getMyConversations(),
+        getConversationMessages(numericId, 0, 50),
       ]);
       if (current.current.id !== numericId || current.current.owner !== owner) return;
-      if (chats.status === "fulfilled") setConversation(chats.value.find(item => item.conversationId === numericId) ?? null);
+      if (chats.status === "fulfilled" && chats.value) {
+        setConversation(chats.value.find(item => item.conversationId === numericId) ?? null);
+        conversationKnown.current = true;
+      }
       if (historyResult.status === "fulfilled") {
         const sorted = mergeChatMessages([], historyResult.value ?? []);
         setMessages(previous => mergeChatMessages(previous, sorted));
+        setOlderPage(0); setHasOlder(sorted.length >= 50);
         void acknowledge(sorted);
       } else if (stillHere()) toast.error("Could not load this conversation.");
     })().finally(() => {
@@ -132,11 +142,22 @@ const FriendChatPage: React.FC = () => {
     return promise;
   }, [acknowledge, numericId, owner, stillHere, validId]);
 
+  const loadOlder = async (event: CustomEvent<void>) => {
+    try {
+      const next = olderPage + 1;
+      const older = await getConversationMessages(numericId, next, 50);
+      setMessages(previous => mergeChatMessages(previous, older ?? []));
+      setOlderPage(next); setHasOlder((older?.length ?? 0) >= 50);
+    } catch { setHasOlder(false); }
+    finally { (event.target as HTMLIonInfiniteScrollElement).complete(); }
+  };
+
   useEffect(() => {
     current.current.active = location.pathname === `/app/friend-chat/${numericId}`;
     reads.current = { id: numericId, through: 0, receipt: 0, running: false, pending: null };
     setMessages([]); setInput(""); setMenuEvent(null); setAction(null);
     setConversation(location.state?.conversation?.conversationId === numericId ? location.state.conversation : null);
+    conversationKnown.current = location.state?.conversation?.conversationId === numericId;
     void loadRoom(true);
     return () => {
       if (current.current.id === numericId && current.current.owner === owner) current.current.active = false;
@@ -179,17 +200,31 @@ const FriendChatPage: React.FC = () => {
     if (!content || sendInFlight.current || !validId) return;
     if (!connected) { toast.error("Chat is reconnecting. Try again in a moment."); return; }
     sendInFlight.current = true; setSending(true);
+    // Optimistic bubble: show instantly, swap in the server copy on success.
+    const tempId = -Date.now();
+    const optimistic: ChatMessageResponse = {
+      id: tempId, conversationId: numericId, senderPublicId: owner ?? "",
+      senderUsername: user?.username ?? "", type: "TEXT", content,
+      status: "SENDING", createdAt: new Date().toISOString(), deletedForEveryone: false,
+    };
+    setMessages(previous => mergeChatMessages(previous, [optimistic]));
+    setInput("");
     try {
       const message = await sendDirectMessage(numericId, content);
       if (current.current.id !== numericId || current.current.owner !== owner) return;
-      addMessage(message); setInput("");
+      setMessages(previous => mergeChatMessages(
+        previous.filter(item => item.id !== tempId), [message]));
       setConversation(previous => previous ? { ...previous, lastMessage: message.content, lastMessageAt: message.createdAt } : previous);
       notifyChatListChanged();
       if (conversation?.friends === false) {
         const list = await getMyConversations();
         if (current.current.id === numericId && current.current.owner === owner) setConversation(list.find(item => item.conversationId === numericId) ?? null);
       }
-    } catch (error: any) { toast.error(error.response?.data?.message || "Message could not be sent."); }
+    } catch (error: any) {
+      setMessages(previous => previous.filter(item => item.id !== tempId));
+      setInput(previous => previous || content);
+      toast.error(error.response?.data?.message || "Message could not be sent.");
+    }
     finally { sendInFlight.current = false; setSending(false); }
   };
 
@@ -223,7 +258,7 @@ const FriendChatPage: React.FC = () => {
         <IonButtons slot="start"><IonBackButton defaultHref="/app/friends" /></IonButtons>
         <button type="button" className="friend-chat-user" aria-label={`View ${friendName}'s profile`} disabled={!friendPublicId || actionLoading}
           onClick={() => { if (friendPublicId) history.push(`/app/person/${encodeURIComponent(friendPublicId)}`); }}>
-          <span className="friend-chat-avatar-wrap"><IonAvatar className="friend-chat-avatar">{friendPhoto ? <img src={friendPhoto} alt="" /> : <IonIcon icon={personCircleOutline} />}</IonAvatar>{friendOnline && <span className="friend-chat-online-dot" />}</span>
+          <span className="friend-chat-avatar-wrap"><IonAvatar className="friend-chat-avatar">{friendPhoto ? <img src={cloudinaryThumb(friendPhoto, 120)} alt="" decoding="async" /> : <IonIcon icon={personCircleOutline} />}</IonAvatar>{friendOnline && <span className="friend-chat-online-dot" />}</span>
           <span className="friend-chat-user-copy"><strong>{friendName}</strong><span>{!connected ? "Reconnecting…" : friendOnline ? "Online" : "Offline"}</span></span>
         </button>
         <IonButtons slot="end">
@@ -234,14 +269,17 @@ const FriendChatPage: React.FC = () => {
       </IonToolbar></IonHeader>
       <IonContent ref={contentRef} className="friend-chat-content">
         {conversation?.friends === false && <div className="ion-padding" role="status"><p>{conversation.introductionsRemaining ?? 0} introduction messages remaining. Become friends to continue chatting.</p><IonButton onClick={() => { void sendConnectionRequest(conversation.friendPublicId).then(() => toast.success("Friend request sent")).catch(error => toast.error(error.response?.data?.message || "Could not send request")); }}>Send friend request</IonButton></div>}
+        <IonInfiniteScroll position="top" disabled={!hasOlder || loading} onIonInfinite={loadOlder}>
+          <IonInfiniteScrollContent loadingText="Loading older messages…" />
+        </IonInfiniteScroll>
         {!validId ? <div className="friend-chat-empty"><p>This conversation is unavailable.</p></div> : loading ? <div className="friend-chat-loading"><IonSpinner name="crescent" /><span>Loading messages…</span></div> : !messages.length ? <div className="friend-chat-empty"><IonIcon icon={personCircleOutline} /><h3>Start your conversation</h3><p>Say hello to {friendName}.</p></div> : (
           <div className="friend-chat-message-list">{messages.map(message => {
             const mine = message.senderPublicId === owner;
             return <div key={message.id} className={`friend-chat-message-row ${mine ? "mine" : "theirs"}`}>
-              {!mine && <IonAvatar className="friend-chat-message-avatar">{message.senderProfilePhoto ? <img src={message.senderProfilePhoto} alt="" /> : <IonIcon icon={personCircleOutline} />}</IonAvatar>}
+              {!mine && <IonAvatar className="friend-chat-message-avatar">{message.senderProfilePhoto ? <img src={cloudinaryThumb(message.senderProfilePhoto, 80)} alt="" loading="lazy" decoding="async" /> : <IonIcon icon={personCircleOutline} />}</IonAvatar>}
               <div className="friend-chat-bubble-wrap"><div className={`friend-chat-bubble ${mine ? "mine" : "theirs"} ${message.deletedForEveryone ? "deleted" : ""}`}>
                 <div className="friend-chat-message-text">{message.deletedForEveryone ? "This message was deleted" : message.content}</div>
-                <div className="friend-chat-message-meta"><time dateTime={message.createdAt} title="Indian Standard Time">{formatChatTime(message.createdAt)}</time>{message.editedAt && !message.deletedForEveryone && <span>edited</span>}{mine && <IonIcon className={message.status === "READ" ? "message-read" : ""} aria-label={message.status === "READ" ? "Read" : message.status === "DELIVERED" ? "Delivered" : "Sent"} role="img" icon={message.status === "READ" || message.status === "DELIVERED" ? checkmarkDoneOutline : checkmarkOutline} />}</div>
+                <div className="friend-chat-message-meta"><time dateTime={message.createdAt} title="Indian Standard Time">{formatChatTime(message.createdAt)}</time>{message.editedAt && !message.deletedForEveryone && <span>edited</span>}{mine && (message.status === "SENDING" ? <IonSpinner name="crescent" aria-label="Sending" /> : <IonIcon className={message.status === "READ" ? "message-read" : ""} aria-label={message.status === "READ" ? "Read" : message.status === "DELIVERED" ? "Delivered" : "Sent"} role="img" icon={message.status === "READ" || message.status === "DELIVERED" ? checkmarkDoneOutline : checkmarkOutline} />)}</div>
               </div></div>
             </div>;
           })}</div>

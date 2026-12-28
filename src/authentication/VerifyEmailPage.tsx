@@ -14,7 +14,7 @@ import {
 } from "@ionic/react";
 import React, { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import heroImage from "../../public/assets/pic/login-hero.svg";
+const heroImage = "/assets/pic/login-hero.svg";
 import "./LoginPage.scss"; // reuse .auth-card / .auth-cta / .auth-heading etc.
 import "./VerifyEmailPage.scss";
 import { useAuth } from "../contexts/AuthContext";
@@ -98,7 +98,7 @@ const VerifyEmailPage: React.FC = () => {
     <IonPage>
       <IonContent scrollY={false} className="login-content">
         <div className="auth-hero">
-          <img src={heroImage} alt="" className="auth-hero-img" />
+          <img src={heroImage} alt="" className="auth-hero-img" decoding="async" />
         </div>
 
         <IonGrid fixed>

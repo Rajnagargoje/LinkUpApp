@@ -7,7 +7,9 @@ import {
   IonRefresher,
   IonRefresherContent,
   IonRow,
-  IonSpinner,
+  IonInfiniteScroll,
+  IonInfiniteScrollContent,
+  IonSkeletonText,
   IonToast,
   useIonRouter,
   useIonViewWillEnter,
@@ -21,7 +23,7 @@ import {
   personCircleOutline,
 } from "ionicons/icons";
 
-import { useCallback, useEffect, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Geolocation, Position } from "@capacitor/geolocation";
 
 import Header from "../../header/Header";
@@ -30,7 +32,8 @@ import "./PeoplePage.scss";
 import { getNearbyPeople, updateLocation } from "../../service/userService";
 import { useAuth } from "../../contexts/AuthContext";
 import { Persons } from "../../common/person.model";
-import axiosClient from "../../service/axiosClient";
+import { discoverPeople } from "../../service/peopleService";
+import { cloudinaryThumb } from "../../utils/image";
 
 type FilterType = "all" | "nearby" | "online" | "new";
 
@@ -63,6 +66,9 @@ const PeoplePage: React.FC = () => {
   const [locationPermission, setLocationPermission] = useState<boolean>(false);
 
   const [toastMessage, setToastMessage] = useState("");
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
+  const lastLocationSent = useRef<{ lat: number; lng: number; at: number } | null>(null);
 
   const getCurrentLocation = async (): Promise<Position> => {
     const permission = await Geolocation.checkPermissions();
@@ -127,8 +133,7 @@ const PeoplePage: React.FC = () => {
 
   const fetchNearbyPeople = async () => {
     try {
-      setLoading(true);
-      setPeople([]);
+      if (!people.length) setLoading(true);
 
       /*
        * Get GPS location
@@ -144,14 +149,17 @@ const PeoplePage: React.FC = () => {
 
       setLocationPermission(true);
 
-      console.log("Latitude:", latitude);
-      console.log("Longitude:", longitude);
-
       /*
        * Send location to backend
        */
 
-      await updateLocation(user!.username, latitude, longitude);
+      // Skip the write when we sent almost the same spot moments ago.
+      const last = lastLocationSent.current;
+      const moved = !last || Math.hypot(latitude - last.lat, longitude - last.lng) > 0.001;
+      if (moved || Date.now() - (last?.at ?? 0) > 300_000) {
+        await updateLocation(user!.username, latitude, longitude);
+        lastLocationSent.current = { lat: latitude, lng: longitude, at: Date.now() };
+      }
 
       setLocationLoading(false);
 
@@ -159,13 +167,9 @@ const PeoplePage: React.FC = () => {
        * Get nearby users
        */
 
-      try {
-        const data = await getNearbyPeople(user!.username);
-
-        setPeople(data.data);
-      } catch (error) {
-        console.error(error);
-      }
+      const data = await getNearbyPeople(user!.username, 10, true);
+      setPeople(data.data);
+      setHasMore(false);
     } catch (error) {
       console.error("Nearby people error:", error);
 
@@ -183,20 +187,32 @@ const PeoplePage: React.FC = () => {
    * ----------------------------------------------------
    */
 
-  const fetchPeople = async () => {
-    setLoading(true);
-    try { const response = await axiosClient.get<Persons[]>("/people/discover"); setPeople(response.data); }
+  const fetchPeople = async (force = false) => {
+    if (!people.length) setLoading(true);
+    try {
+      const data = await discoverPeople(0, force);
+      setPeople(data); setPage(0); setHasMore(data.length >= 50);
+    }
     catch { setToastMessage("Unable to load people. Please try again."); }
     finally { setLoading(false); }
   };
+  const loadMorePeople = async (event: CustomEvent<void>) => {
+    try {
+      const next = page + 1;
+      const data = await discoverPeople(next);
+      setPeople(previous => [...previous, ...data.filter(person =>
+        !previous.some(old => old.publicId === person.publicId))]);
+      setPage(next); setHasMore(data.length >= 50);
+    } catch { setHasMore(false); }
+    finally { (event.target as HTMLIonInfiniteScrollElement).complete(); }
+  };
   useIonViewWillEnter(() => {
-    // Ionic keeps tabs mounted. Clear cached cards and reload after safety/friendship changes.
-    setPeople([]);
+    // Keep already-rendered cards on screen; the 30s service cache makes
+    // tab re-entry instant and only refetches when data is stale.
     if (activeFilter === "nearby") {
-      setLoading(true);
-      setPeople([]);
+      if (!people.length) setLoading(true);
       void getNearbyPeople(user!.username)
-        .then(response => setPeople(response.data))
+        .then(response => { setPeople(response.data); setHasMore(false); })
         .catch(() => setToastMessage("Unable to load nearby people. Please try again."))
         .finally(() => setLoading(false));
     } else void fetchPeople();
@@ -208,7 +224,7 @@ const PeoplePage: React.FC = () => {
    * ----------------------------------------------------
    */
 
-  const getFilteredPeople = () => {
+  const filteredPeople = useMemo(() => {
     switch (activeFilter) {
       case "online":
         return people.filter((Persons) => Persons.online);
@@ -230,9 +246,7 @@ const PeoplePage: React.FC = () => {
       default:
         return [...people].sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
     }
-  };
-
-  const filteredPeople = getFilteredPeople();
+  }, [people, activeFilter]);
 
   /*
    * ----------------------------------------------------
@@ -241,7 +255,7 @@ const PeoplePage: React.FC = () => {
    */
 
   const handleRefresh = async (event: CustomEvent) => {
-    if (activeFilter === "nearby") await fetchNearbyPeople(); else await fetchPeople();
+    if (activeFilter === "nearby") await fetchNearbyPeople(); else await fetchPeople(true);
 
     event.detail.complete();
   };
@@ -272,8 +286,6 @@ const PeoplePage: React.FC = () => {
    */
 
   const handleProfileClick = (Persons: Persons) => {
-    console.log("Open profile:", Persons.publicId);
-
     router.push(`/app/person/${Persons.publicId}`);
   };
 
@@ -349,12 +361,22 @@ const PeoplePage: React.FC = () => {
             LOADING
         ------------------------------------------ */}
 
-        {loading && (
-          <div className="people-loading">
-            <IonSpinner />
-
-            <span>Finding people near you...</span>
-          </div>
+        {loading && people.length === 0 && (
+          <IonGrid className="people-grid" aria-busy="true" aria-label="Loading people">
+            <IonRow>
+              {Array.from({ length: 6 }).map((_, index) => (
+                <IonCol size="6" key={index}>
+                  <div className="people-card">
+                    <IonSkeletonText animated style={{ width: "100%", height: 180, margin: 0 }} />
+                    <div className="people-card-info">
+                      <IonSkeletonText animated style={{ width: "70%" }} />
+                      <IonSkeletonText animated style={{ width: "45%" }} />
+                    </div>
+                  </div>
+                </IonCol>
+              ))}
+            </IonRow>
+          </IonGrid>
         )}
 
         {/* -----------------------------------------
@@ -373,7 +395,7 @@ const PeoplePage: React.FC = () => {
             EMPTY STATE
         ------------------------------------------ */}
 
-        {!loading && filteredPeople.length === 0 && (
+        {!loading && people.length === 0 && filteredPeople.length === 0 && (
           <div className="people-empty">
             <IonIcon icon={personCircleOutline} />
 
@@ -389,7 +411,7 @@ const PeoplePage: React.FC = () => {
             PROFILE GRID
         ------------------------------------------ */}
 
-        {!loading && filteredPeople.length > 0 && (
+        {filteredPeople.length > 0 && (
           <IonGrid className="people-grid">
             <IonRow>
               {filteredPeople.map((Persons) => (
@@ -402,7 +424,7 @@ const PeoplePage: React.FC = () => {
 
                     <div className="people-card-avatar">
                       {Persons.profilePhoto ? (
-                        <img src={Persons.profilePhoto} alt={Persons.name} />
+                        <img src={cloudinaryThumb(Persons.profilePhoto, 400, 500)} alt={Persons.name} loading="lazy" decoding="async" />
                       ) : (
                         <IonIcon icon={personCircleOutline} />
                       )}
@@ -468,7 +490,7 @@ const PeoplePage: React.FC = () => {
             SEE ALL
         ------------------------------------------ */}
 
-        {!loading && filteredPeople.length > 0 && (
+        {filteredPeople.length > 0 && (
           <div className="people-cta-wrap">
             <button className="people-cta" onClick={fetchNearbyPeople}>
               <IonIcon icon={refreshOutline} />
@@ -480,6 +502,10 @@ const PeoplePage: React.FC = () => {
         {/* -----------------------------------------
             PULL TO REFRESH
         ------------------------------------------ */}
+
+        <IonInfiniteScroll disabled={!hasMore || activeFilter === "nearby"} onIonInfinite={loadMorePeople}>
+          <IonInfiniteScrollContent loadingText="Loading more people…" />
+        </IonInfiniteScroll>
 
         <IonRefresher slot="fixed" onIonRefresh={handleRefresh}>
           <IonRefresherContent />

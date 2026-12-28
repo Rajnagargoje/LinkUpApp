@@ -936,6 +936,7 @@ const OnboardingPage: React.FC<{ editMode?: boolean }> = ({
                     key={url}
                   >
                     <img
+                      loading="lazy" decoding="async"
                       src={url}
                       alt={
                         index === 0
@@ -1023,6 +1024,7 @@ const OnboardingPage: React.FC<{ editMode?: boolean }> = ({
             <div className="onboarding-review-card">
               {photos[0] ? (
                 <img
+                  decoding="async"
                   src={photos[0]}
                   className="onboarding-review-avatar"
                   alt="Your profile photo"

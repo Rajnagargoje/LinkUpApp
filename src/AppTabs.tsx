@@ -1,4 +1,5 @@
-import { Redirect, Route, Switch } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { Redirect, Route } from "react-router-dom";
 import {
   IonIcon,
   IonBadge,
@@ -17,18 +18,18 @@ import {
 
 import HomePage from "./pages/homePage/HomePage";
 
-import ChatPage from "./pages/roomchat/RoomChatPage";
-import OneTwoOneChat from "./pages/randomchat/OneTwoOneChat";
-
 import "./Apptabs.scss";
-import SettingsPage from "./pages/profile/SettingsPage";
-import ProfilePage from "./pages/profile/Me";
-import PeoplePage from "./pages/people/PeoplePage";
-import FriendsPage from "./pages/friends/FriendsPage";
-import PersonDetailPage from "./pages/people/PersonDetailsPage";
-
 import { useRealtimeConnection } from "./hooks/useRealtimeConnection";
-import FriendChatPage from "./pages/friends/FriendChatPage";
+// Tab + secondary screens are split into their own chunks and prefetched
+// while idle, so opening the app downloads only the Rooms home first.
+const ChatPage = lazy(() => import("./pages/roomchat/RoomChatPage"));
+const OneTwoOneChat = lazy(() => import("./pages/randomchat/OneTwoOneChat"));
+const SettingsPage = lazy(() => import("./pages/profile/SettingsPage"));
+const ProfilePage = lazy(() => import("./pages/profile/Me"));
+const PeoplePage = lazy(() => import("./pages/people/PeoplePage"));
+const FriendsPage = lazy(() => import("./pages/friends/FriendsPage"));
+const PersonDetailPage = lazy(() => import("./pages/people/PersonDetailsPage"));
+const FriendChatPage = lazy(() => import("./pages/friends/FriendChatPage"));
 
 // NOTE: this component renders *inside* the single top-level
 // <IonReactRouter> from App.tsx. It previously mounted its own nested
@@ -37,8 +38,8 @@ import FriendChatPage from "./pages/friends/FriendChatPage";
 // cleanup.
 import { useNotifications } from "./contexts/NotificationContext";
 import { badgeCount } from "./service/notificationService";
-import NotificationsPage from "./pages/notifications/NotificationsPage";
-import NotificationSettingsPage from "./pages/notifications/NotificationSettingsPage";
+const NotificationsPage = lazy(() => import("./pages/notifications/NotificationsPage"));
+const NotificationSettingsPage = lazy(() => import("./pages/notifications/NotificationSettingsPage"));
 
 const AppTabs: React.FC = () => {
   const { counts } = useNotifications();
@@ -47,8 +48,19 @@ const AppTabs: React.FC = () => {
   // logout / unmount.
   useRealtimeConnection();
 
+  useEffect(() => {
+    const idle = (window as any).requestIdleCallback as
+      ((cb: () => void) => number) | undefined;
+    const prefetch = () => {
+      void import("./pages/people/PeoplePage");
+      void import("./pages/friends/FriendsPage");
+      void import("./pages/profile/Me");
+    };
+    if (idle) idle(prefetch); else setTimeout(prefetch, 1500);
+  }, []);
+
   return (
-    <>
+    <Suspense fallback={null}>
       {/* Pages with tabs */}
       <IonTabs>
         <IonRouterOutlet>
@@ -133,7 +145,7 @@ const AppTabs: React.FC = () => {
       <Route exact path="/app/person/:personId">
         <PersonDetailPage />
       </Route>
-    </>
+    </Suspense>
   );
 };
 

@@ -17,6 +17,19 @@ export default defineConfig(({ command, mode }) => {
       react(),
       legacy()
     ],
+    build: {
+      // Stable vendor chunks: app-code updates don't bust the cached
+      // Ionic/React/socket bundles on repeat visits.
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            ionic: ['@ionic/react', '@ionic/react-router'],
+            react: ['react', 'react-dom', 'react-router', 'react-router-dom'],
+            realtime: ['@stomp/stompjs', 'sockjs-client'],
+          },
+        },
+      },
+    },
     test: {
       globals: true,
       environment: 'jsdom',

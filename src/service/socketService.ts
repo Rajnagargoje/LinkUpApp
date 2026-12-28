@@ -24,6 +24,7 @@ class SocketService {
   private subscriptions = new Map<string, StompSubscription>();
   private listeners = new Set<ConnectionListener>();
   private currentToken: string | null = null;
+  private reconnectAttempts = 0;
 
   isConnected(): boolean {
     return !!this.client?.connected;
@@ -55,13 +56,17 @@ class SocketService {
       const client = new Client({
         webSocketFactory: () => new SockJS(WS_ENDPOINT),
         connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
-        reconnectDelay: 5000,
+        // Starts fast, backs off exponentially (see onWebSocketClose)
+        // so a sleeping free-tier backend is not hammered.
+        reconnectDelay: 1000,
         heartbeatIncoming: 10000,
         heartbeatOutgoing: 10000,
         debug: () => {}, // flip to console.log for verbose STOMP frames
       });
 
       client.onConnect = () => {
+        this.reconnectAttempts = 0;
+        client.reconnectDelay = 1000;
         this.notify(true);
         resolve();
       };
@@ -73,6 +78,8 @@ class SocketService {
       client.onWebSocketClose = () => {
         if (this.client !== client) return;
         this.subscriptions.clear();
+        this.reconnectAttempts += 1;
+        client.reconnectDelay = Math.min(30_000, 1000 * 2 ** this.reconnectAttempts);
         this.notify(false);
       };
 

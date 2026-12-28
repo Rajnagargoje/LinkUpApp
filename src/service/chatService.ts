@@ -3,11 +3,13 @@ import { ConversationResponse, ChatMessageResponse } from "../common/chat.model"
 import { ENDPOINTS } from "../config/api.config";
 import axiosClient from "./axiosClient";
 import { ApiEnvelope } from "./userService";
+import { cachedRequest, invalidateRequestCache } from "../utils/requestCache";
 
 type MaybeEnvelope<T> = T | ApiEnvelope<T>;
 
 export async function sendDirectMessage(conversationId: number, content: string) {
   const response = await axiosClient.post<ChatMessageResponse>(ENDPOINTS.conversationMessages(conversationId), { content });
+  invalidateRequestCache("chat:conversations");
   return response.data;
 }
 
@@ -31,11 +33,15 @@ export async function getOrCreateDirectConversation(friendPublicId: string) {
   return unwrap(response.data);
 }
 
-export async function getMyConversations() {
-  const response = await axiosClient.get<MaybeEnvelope<ConversationResponse[]>>(
-    ENDPOINTS.conversations,
-  );
-  return unwrap(response.data);
+export function getMyConversations() {
+  // Friends tab, chat page and notification refreshes often ask at the
+  // same moment — share one request and reuse it for a few seconds.
+  return cachedRequest("chat:conversations", 8_000, async () => {
+    const response = await axiosClient.get<MaybeEnvelope<ConversationResponse[]>>(
+      ENDPOINTS.conversations,
+    );
+    return unwrap(response.data);
+  });
 }
 
 export async function getConversationMessages(

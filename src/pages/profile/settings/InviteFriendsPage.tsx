@@ -28,7 +28,7 @@ export default function InviteFriendsPage() {
   return <SettingsLayout title="Invite friends">
     <div className="settings-intro"><span className="settings-eyebrow">BETTER WITH YOUR PEOPLE</span><h1>A little hello goes a long way.</h1><p>Let a friend scan your code or send them your profile link.</p></div>
     <section className="invite-card">
-      <div className="invite-avatar">{user?.profilePhoto ? <img src={user.profilePhoto} alt="" /> : <IonIcon icon={personCircleOutline} />}</div>
+      <div className="invite-avatar">{user?.profilePhoto ? <img src={user.profilePhoto} alt="" loading="lazy" decoding="async" /> : <IonIcon icon={personCircleOutline} />}</div>
       <h2>@{user?.username}</h2><p>Find me on LinkUp</p>
       {value.qr ? <div className="invite-qr"><svg ref={qr} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${size} ${size}`} width="260" height="260" role="img" aria-label={`QR code for ${user?.username}'s profile`} shapeRendering="crispEdges"><rect width={size} height={size} fill="#fff" /><path d={path} fill="#101020" /></svg></div> : <p role="alert">{value.error}</p>}
       <small>Scan with your phone camera</small>

@@ -1,6 +1,6 @@
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle,
-  IonCardTitle, IonContent, IonIcon, IonPage, IonSpinner, useIonRouter,
+  IonCardTitle, IonContent, IonIcon, IonPage, IonSkeletonText, useIonRouter,
 } from "@ionic/react";
 import { chatbubblesOutline, flashOutline, languageOutline, musicalNotesOutline, constructOutline } from "ionicons/icons";
 import { useEffect, useState } from "react";
@@ -28,7 +28,7 @@ const HomePage: React.FC = () => {
   const [joining, setJoining] = useState(false);
 
   const loadRooms = async () => {
-    setLoading(true); setLoadError("");
+    if (!rooms.length) setLoading(true); setLoadError("");
     try { setRooms((await getSystemRoomsApi()).data); }
     catch { setLoadError("We couldn't load the community rooms. Please try again."); }
     finally { setLoading(false); }
@@ -64,7 +64,7 @@ const HomePage: React.FC = () => {
             <IonButton className="feature-cta feature-cta--primary" expand="block" shape="round" onClick={() => router.push("/app/randomchat")}>Start random chat</IonButton>
           </IonCardContent>
         </IonCard>
-        {loading && <div className="home-room-status" role="status"><IonSpinner /><p>Loading community rooms…</p></div>}
+        {loading && !rooms.length && <div aria-busy="true" aria-label="Loading community rooms">{[0,1,2].map(i => <IonCard key={i} className="feature-card"><IonCardContent><IonSkeletonText animated style={{width:"55%",height:20}} /><IonSkeletonText animated style={{width:"85%"}} /><IonSkeletonText animated style={{width:"65%"}} /></IonCardContent></IonCard>)}</div>}
         {loadError && <div className="home-room-status" role="alert"><p>{loadError}</p><IonButton fill="outline" onClick={() => void loadRooms()}>Try again</IonButton></div>}
         {rooms.map((room, index) => <IonCard key={room.roomId} className="feature-card system-room-card" button onClick={() => { setSelected(room); setJoinError(""); }} aria-label={`View ${room.title} room info`}>
           <IonCardHeader>
