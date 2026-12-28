@@ -18,7 +18,7 @@ import { checkmarkCircle, checkmarkOutline, closeCircle } from "ionicons/icons";
 import React, { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useHistory } from "react-router";
-import heroImage from "../../public/assets/pic/login-hero.svg";
+const heroImage = "/assets/pic/login-hero.svg";
 import "./SignUpPage.scss";
 import { useAuth } from "../contexts/AuthContext";
 import {
@@ -150,7 +150,7 @@ const SignUpPage: React.FC = () => {
     <IonPage>
       <IonContent scrollY={false} className="signup-content">
         <div className="auth-hero">
-          <img src={heroImage} alt="" className="auth-hero-img" />
+          <img src={heroImage} alt="" className="auth-hero-img" decoding="async" />
         </div>
 
         <IonGrid fixed>

@@ -1,6 +1,8 @@
 import { User } from "../common/user.model";
 import axiosClient from "./axiosClient";
 import { ENDPOINTS } from "../config/api.config";
+import { compressImageFile } from "../utils/image";
+import { cachedRequest, invalidateRequestCache } from "../utils/requestCache";
 
 export interface LoginPayload {
   username: string; // accepted as either username OR email by the backend
@@ -142,7 +144,9 @@ export async function verifyEmailCode(code: string) {
  */
 export async function uploadPhoto(file: File | Blob, onProgress?: (pct: number) => void) {
   const formData = new FormData();
-  formData.append("file", file);
+  // Downscale on-device first: a multi-MB phone photo uploads in a
+  // fraction of the time and costs less Cloudinary bandwidth.
+  formData.append("file", await compressImageFile(file));
   // Deliberately NOT setting Content-Type here — the browser needs to
   // generate it itself (multipart/form-data; boundary=...). Setting it
   // manually without a boundary means the backend can't parse the body
@@ -167,14 +171,16 @@ export async function updateLocation(
   latitude: number,
   longitude: number
 ) {
-  return axiosClient.post(ENDPOINTS.updateLocation(username), {
+  const response = await axiosClient.post(ENDPOINTS.updateLocation(username), {
     latitude,
     longitude,
   });
+  invalidateRequestCache("people:");
+  return response;
 }
 
-export async function getNearbyPeople(username: string, radius: number = 10) {
-  return axiosClient.get(ENDPOINTS.nearbyPeople(username), {
-    params: { radius },
-  });
+export function getNearbyPeople(username: string, radius: number = 10, force = false) {
+  if (force) invalidateRequestCache("people:nearby:");
+  return cachedRequest(`people:nearby:${username}:${radius}`, 30_000, () =>
+    axiosClient.get(ENDPOINTS.nearbyPeople(username), { params: { radius } }));
 }

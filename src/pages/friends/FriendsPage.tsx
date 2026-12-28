@@ -18,6 +18,7 @@ import { ConversationResponse } from "../../common/chat.model";
 import { useNotifications, isNotificationAppActive } from "../../contexts/NotificationContext";
 import { badgeCount, readRequestNotifications } from "../../service/notificationService";
 import { CHAT_LIST_CHANGED, chatTimestamp, formatChatListTime, notifyChatListChanged } from "../../utils/chatPresentation";
+import { cloudinaryThumb } from "../../utils/image";
 import "./FriendsPage.scss";
 
 type FriendsTab = "friends" | "requests";
@@ -31,6 +32,11 @@ const FriendsPage: React.FC = () => {
   const [requests, setRequests] = useState<ConnectionResponse[]>([]);
   const [conversations, setConversations] = useState<ConversationResponse[]>([]);
   const [searchText, setSearchText] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchText), 150);
+    return () => clearTimeout(timer);
+  }, [searchText]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
@@ -112,7 +118,7 @@ const FriendsPage: React.FC = () => {
   const conversationByFriend = useMemo(() => new Map(
     conversations.filter(chat => chat.type === "DIRECT").map(chat => [chat.friendPublicId, chat]),
   ), [conversations]);
-  const search = searchText.trim().toLowerCase();
+  const search = debouncedSearch.trim().toLowerCase();
   const filteredFriends = useMemo(() => friends
     .filter(friend => friend.username.toLowerCase().includes(search))
     .slice().sort((a, b) => {
@@ -210,7 +216,7 @@ const FriendsPage: React.FC = () => {
                   onContextMenu={event => { event.preventDefault(); cancelPress(); suppressClick.current = true; setMuteMenu(friend); }}
                   onKeyDown={event => { if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) { event.preventDefault(); cancelPress(); setMuteMenu(friend); } }}>
                   <span className="friends-chat-avatar">
-                    {friend.profilePhoto ? <img src={friend.profilePhoto} alt="" loading="lazy" /> : <IonIcon icon={personCircleSharp} aria-hidden="true" />}
+                    {friend.profilePhoto ? <img src={cloudinaryThumb(friend.profilePhoto, 120)} alt="" loading="lazy" decoding="async" /> : <IonIcon icon={personCircleSharp} aria-hidden="true" />}
                     {friend.online && <span className="friends-online-dot" role="img" aria-label="Online" />}
                   </span>
                   <span className="friends-chat-copy"><strong>{friend.username}</strong><span className="friends-message-preview">{chat?.lastMessage || "Say hello"}</span></span>
@@ -228,13 +234,13 @@ const FriendsPage: React.FC = () => {
         ) : (
           <IonList className="friends-request-list">
             {introductions.map(chat => <IonItem key={`intro-${chat.conversationId}`} button detail={false} onClick={() => history.push(`/app/friend-chat/${chat.conversationId}`, { conversation: chat })}>
-              <IonAvatar slot="start">{chat.friendProfilePhoto ? <img src={chat.friendProfilePhoto} alt="" /> : <IonIcon icon={personCircleSharp} />}</IonAvatar>
+              <IonAvatar slot="start">{chat.friendProfilePhoto ? <img src={cloudinaryThumb(chat.friendProfilePhoto, 120)} alt="" loading="lazy" decoding="async" /> : <IonIcon icon={personCircleSharp} />}</IonAvatar>
               <IonLabel><h2>{chat.friendUsername}</h2><p>{chat.lastMessage || "Introduction conversation"}</p></IonLabel>
               {chat.unreadCount > 0 && <IonBadge slot="end">{badgeCount(chat.unreadCount)}</IonBadge>}
             </IonItem>)}
             {!filteredRequests.length && !introductions.length && <div className="friends-empty"><IonIcon icon={personCircleSharp} /><h3>{search ? "No matching requests" : "No friend requests"}</h3><p>New connection requests will appear here.</p></div>}
             {filteredRequests.map(request => <IonItem key={request.connectionId} lines="none" className="friend-request-item">
-              <IonAvatar slot="start">{request.profilePhoto ? <img src={request.profilePhoto} alt="" /> : <IonIcon icon={personCircleSharp} />}</IonAvatar>
+              <IonAvatar slot="start">{request.profilePhoto ? <img src={cloudinaryThumb(request.profilePhoto, 120)} alt="" loading="lazy" decoding="async" /> : <IonIcon icon={personCircleSharp} />}</IonAvatar>
               <IonLabel><h2>{request.username}</h2>{request.age ? <p>{request.age} years old</p> : null}<p>Wants to connect with you</p></IonLabel>
               <IonButtons slot="end"><IonButton aria-label={`Accept ${request.username}`} color="success" disabled={actionLoading !== null} onClick={() => { void respondToRequest(request, true); }}><IonIcon slot="icon-only" icon={checkmarkOutline} /></IonButton><IonButton aria-label={`Decline ${request.username}`} color="danger" disabled={actionLoading !== null} onClick={() => { void respondToRequest(request, false); }}><IonIcon slot="icon-only" icon={closeOutline} /></IonButton></IonButtons>
             </IonItem>)}

@@ -1,4 +1,5 @@
 import axiosClient from "./axiosClient";
+import { cachedRequest, invalidateRequestCache } from "../utils/requestCache";
 import { clearDeliveredThrough, clearDeliveredRequests } from "./pushService";
 
 export type NotificationType = "FRIEND_REQUEST" | "FRIEND_ACCEPTED" | "MESSAGE" | "REPORT_UPDATE" | "SYSTEM";
@@ -18,12 +19,13 @@ export interface NotificationPreferences {
   pushEnabled: boolean; messages: boolean; friendRequests: boolean; updates: boolean; messagePreview: boolean;
 }
 export interface NotificationPage { content: AppNotification[]; last: boolean; }
-export const getNotifications = async (page = 0, unread = false) =>
-  (await axiosClient.get<NotificationPage>("/notifications", { params: { page, unread } })).data;
+export const getNotifications = (page = 0, unread = false) =>
+  cachedRequest(`notifications:${page}:${unread}`, 10_000, async () =>
+    (await axiosClient.get<NotificationPage>("/notifications", { params: { page, unread } })).data);
 export const getNotification = async (id: number) => (await axiosClient.get<AppNotification>(`/notifications/${id}`)).data;
 export const getNotificationCounts = async () => (await axiosClient.get<NotificationCounts>("/notifications/counts")).data;
-export const readNotification = (id: number) => axiosClient.patch(`/notifications/${id}/read`);
-export const readAllNotifications = async (throughId: number) => { await axiosClient.patch("/notifications/read-all", { throughId }); await clearDeliveredThrough(throughId); };
+export const readNotification = async (id: number) => { const r = await axiosClient.patch(`/notifications/${id}/read`); invalidateRequestCache("notifications:"); return r; };
+export const readAllNotifications = async (throughId: number) => { await axiosClient.patch("/notifications/read-all", { throughId }); invalidateRequestCache("notifications:"); await clearDeliveredThrough(throughId); };
 export const readRequestNotifications = async (connectionIds: number[]) => { await axiosClient.patch("/notifications/requests/read", { connectionIds: connectionIds.slice(0, 100) }); await clearDeliveredRequests(connectionIds); };
 export const getNotificationPreferences = async () => (await axiosClient.get<NotificationPreferences>("/notifications/preferences")).data;
 export const saveNotificationPreferences = async (preferences: NotificationPreferences) =>

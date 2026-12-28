@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Redirect, Route, Switch } from "react-router-dom";
 import { IonApp, setupIonicReact } from "@ionic/react";
 import { IonReactRouter } from "@ionic/react-router";
@@ -21,12 +22,14 @@ import "@ionic/react/css/display.css";
 
 /* Theme variables */
 import "./theme/variables.scss";
-import AppTabs from "./AppTabs";
 import { NotificationProvider } from "./contexts/NotificationContext";
 import LoginPage from "./authentication/LoginPage";
-import SignUpPage from "./authentication/SignUpPage";
-import VerifyEmailPage from "./authentication/VerifyEmailPage";
-import OnboardingPage from "./pages/onboarding/OnboardingPage";
+// Route-level code splitting: first paint only needs the login screen;
+// the app shell, onboarding and auth extras load on demand.
+const AppTabs = lazy(() => import("./AppTabs"));
+const SignUpPage = lazy(() => import("./authentication/SignUpPage"));
+const VerifyEmailPage = lazy(() => import("./authentication/VerifyEmailPage"));
+const OnboardingPage = lazy(() => import("./pages/onboarding/OnboardingPage"));
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import ProtectedRoute from "./routes/ProtectedRoute";
@@ -52,6 +55,7 @@ const AppRoutes: React.FC = () => {
 
   return (
     <IonReactRouter><NotificationProvider><ProfileInviteHandler />
+      <Suspense fallback={<SplashScreen />}>
       <Switch>
         <PublicRoute exact path="/">
           <LoginPage />
@@ -75,6 +79,7 @@ const AppRoutes: React.FC = () => {
           <Redirect to="/" />
         </Route>
       </Switch>
+      </Suspense>
     </NotificationProvider></IonReactRouter>
   );
 };

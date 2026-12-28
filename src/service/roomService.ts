@@ -1,4 +1,5 @@
 import axiosClient from "./axiosClient";
+import { cachedRequest } from "../utils/requestCache";
 
 export interface SystemRoom {
   roomId: string;
@@ -8,7 +9,7 @@ export interface SystemRoom {
   rules: string[];
 }
 
-export const getSystemRoomsApi = () => axiosClient.get<SystemRoom[]>("/v1/rooms/system");
+export const getSystemRoomsApi = () => cachedRequest("rooms:system", 300_000, () => axiosClient.get<SystemRoom[]>("/v1/rooms/system"));
 export const joinSystemRoomApi = (roomId: string) =>
   axiosClient.post<SystemRoom>(`/v1/rooms/system/${encodeURIComponent(roomId)}/join`);
 export const createRoomApi = (roomId: string) => axiosClient.post("/v1/rooms", { roomId });

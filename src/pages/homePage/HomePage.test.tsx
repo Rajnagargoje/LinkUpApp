@@ -12,7 +12,7 @@ vi.mock("@ionic/react", () => {
   const button = ({ children, onClick, disabled, "aria-label": label }: any) => <button onClick={onClick} disabled={disabled} aria-label={label}>{children}</button>;
   return { IonPage: box, IonContent: box, IonHeader: box, IonToolbar: box, IonTitle: box, IonButtons: box,
     IonCard: (props: any) => props.button ? button(props) : box(props), IonCardHeader: box, IonCardContent: box, IonCardSubtitle: box, IonCardTitle: box, IonButton: button,
-    IonIcon: () => null, IonSpinner: () => null, IonModal: ({ isOpen, children }: any) => isOpen ? <div role="dialog">{children}</div> : null,
+    IonIcon: () => null, IonSpinner: () => null, IonSkeletonText: () => null, IonModal: ({ isOpen, children }: any) => isOpen ? <div role="dialog">{children}</div> : null,
     useIonRouter: () => ({ push: mocks.push }),
   };
 });

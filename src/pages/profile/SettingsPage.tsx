@@ -69,7 +69,7 @@ function SettingsHome() {
           onClick={() => history.push("/app/me/settings/account")}
         >
           {user?.profilePhoto ? (
-            <img src={user.profilePhoto} alt="" />
+            <img src={user.profilePhoto} alt="" loading="lazy" decoding="async" />
           ) : (
             <IonIcon icon={personCircleOutline} />
           )}
