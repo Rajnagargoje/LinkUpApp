@@ -28,6 +28,8 @@ import AccountSettingsPage from "./settings/AccountSettingsPage";
 import HelpSupportPage from "./settings/HelpSupportPage";
 import ContactSupportPage from "./settings/ContactSupportPage";
 import LegalSettingsPage from "./settings/LegalSettingsPage";
+import ModerationPage from "./settings/ModerationPage";
+import { canAccessModeration } from "../../service/moderationService";
 import { openSettingsLink } from "../../service/inviteService";
 import {
   PublicSettings,
@@ -144,6 +146,19 @@ function SettingsHome() {
           to="/app/me/settings/account"
         />
       </section>
+      {canAccessModeration(user?.role) && (
+        <>
+          <h2 className="settings-section-label">ADMIN</h2>
+          <section className="settings-card">
+            <SettingsLink
+              icon={shieldCheckmarkOutline}
+              title="Moderation queue"
+              description="Review reports; suspend, ban or reinstate accounts"
+              to="/app/me/settings/moderation"
+            />
+          </section>
+        </>
+      )}
       <h2 className="settings-section-label">HELP & INFORMATION</h2>
       <section className="settings-card">
         <SettingsLink
@@ -220,6 +235,9 @@ export default function SettingsPage() {
       </Route>
       <Route exact path="/app/me/settings/privacy-policy">
         <LegalSettingsPage kind="privacy" />
+      </Route>
+      <Route exact path="/app/me/settings/moderation">
+        <ModerationPage />
       </Route>
       <Route exact path="/app/me/settings/deletion">
         <LegalSettingsPage kind="deletion" />

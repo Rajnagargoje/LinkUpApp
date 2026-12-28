@@ -1,9 +1,10 @@
-import { IonBackButton, IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonPage, IonTitle, IonToolbar } from "@ionic/react";
+import { IonBackButton, IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonPage, IonTitle, IonToggle, IonToolbar } from "@ionic/react";
 import { personCircle, send } from "ionicons/icons";
 import React, { useEffect, useRef, useState } from "react";
 import { IonAlert } from "@ionic/react";
 import { useAuth } from "../../contexts/AuthContext";
 import socketService from "../../service/socketService";
+import { PartnerKind, buildRandomJoinPreferences, partnerLabel, resolvePartnerKind } from "./partnerIdentity";
 import "./OneTwoOneChat.scss";
 
 type Phase = "idle" | "waiting" | "matched" | "ended";
@@ -12,6 +13,8 @@ interface ChatEvent extends Partial<ChatMessage> {
   type: "WAITING" | "MATCHED" | "MATCH_UPDATED" | "MESSAGE" | "ENDED" | "ERROR" | "REGISTER_REQUIRED" | "CONNECTION";
   selfId?: string;
   partnerGuest?: boolean;
+  partnerKind?: string;
+  personaProfile?: string;
   matchId?: string;
   partner?: string;
   message?: string;
@@ -28,10 +31,14 @@ const OneTwoOneChat: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [language, setLanguage] = useState("");
   const [interests, setInterests] = useState("");
-  const [partnerGuest, setPartnerGuest] = useState(false);
+  const [partnerKind, setPartnerKind] = useState<PartnerKind>("HUMAN");
+  const [personaProfile, setPersonaProfile] = useState("");
+  // AI companion is a separate, explicit opt-in mode. Default off: the user
+  // is matched with people only unless they turn this on.
+  const [aiCompanionEnabled, setAiCompanionEnabled] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const selfId = useRef<string>();
-  const preferences = useRef({ language: "", interests: [] as string[] });
+  const preferences = useRef(buildRandomJoinPreferences({ language: "", interests: "", aiCompanionEnabled: false }));
   const matchId = useRef<string>();
   const nextAfterLeave = useRef(false);
   const contentRef = useRef<HTMLIonContentElement>(null);
@@ -41,6 +48,8 @@ const OneTwoOneChat: React.FC = () => {
       setMessages([]);
       setInput("");
       setPartner("");
+      setPartnerKind("HUMAN");
+      setPersonaProfile("");
       matchId.current = undefined;
       setNotice("");
       setPhase("waiting");
@@ -56,7 +65,8 @@ const OneTwoOneChat: React.FC = () => {
         case "MATCH_UPDATED":
           matchId.current = event.matchId;
           selfId.current = event.selfId;
-          setPartnerGuest(!!event.partnerGuest);
+          setPartnerKind(resolvePartnerKind(event));
+          setPersonaProfile(event.personaProfile ?? "");
           setPartner(event.partner ?? "Your partner");
           setPhase("matched");
           setBusy(false);
@@ -114,7 +124,7 @@ const OneTwoOneChat: React.FC = () => {
 
   const start = () => {
     if (!connected || busy) return;
-    preferences.current = { language: language.trim(), interests: interests.split(",").map(value => value.trim()).filter(Boolean).slice(0, 10) };
+    preferences.current = buildRandomJoinPreferences({ language, interests, aiCompanionEnabled });
     setNotice("");
     setBusy(true);
     if (phase === "matched") {
@@ -124,6 +134,8 @@ const OneTwoOneChat: React.FC = () => {
       setMessages([]);
       setInput("");
       setPartner("");
+      setPartnerKind("HUMAN");
+      setPersonaProfile("");
       setPhase("waiting");
       socketService.publish("/app/random/join", preferences.current);
     }
@@ -150,11 +162,18 @@ const OneTwoOneChat: React.FC = () => {
       <IonContent ref={contentRef} className="random-content">
         <div className={`random-status random-status--${phase}`} role="status">
           <span className={`random-status-dot ${connected && phase === "matched" ? "random-status-dot--live" : ""}`} />
-          {status}{phase === "matched" ? partnerGuest ? " · Guest" : " · Registered member" : ""}
+          {status}{phase === "matched" ? ` · ${partnerLabel(partnerKind)}` : ""}
         </div>
+        {phase === "matched" && partnerKind === "AI" && <p className="random-ai-banner" role="note">
+          AI companion — fictional character. {partner} is not a real person.{personaProfile ? ` ${personaProfile}` : ""}
+        </p>}
         {(phase === "idle" || phase === "ended") && <div className="random-prefs-card">
           <IonInput label="Preferred language (optional)" value={language} maxlength={40} fill="outline" labelPlacement="floating" onIonInput={event => setLanguage(event.detail.value ?? "")} />
           <IonInput label="Interests (optional, comma separated)" value={interests} maxlength={400} fill="outline" labelPlacement="floating" className="ion-margin-top" onIonInput={event => setInterests(event.detail.value ?? "")} />
+          <div className="random-ai-toggle">
+            <IonToggle checked={aiCompanionEnabled} onIonChange={event => setAiCompanionEnabled(event.detail.checked)}>AI companion mode</IonToggle>
+            <p className="random-prefs-hint">Off by default — you are matched with people only. Turn this on only if you also want to chat with an AI companion, a fictional character (not a real person), when no person is available.</p>
+          </div>
           <p className="random-prefs-hint">Preferences prioritize available matches. Website guests and app members share this pool.</p>
         </div>}
         {notice && <p className="random-notice" role="alert">{notice}</p>}
@@ -168,7 +187,7 @@ const OneTwoOneChat: React.FC = () => {
             </div>
           ) : <IonIcon icon={personCircle} className="empty-chat-icon" />}
           <h3>{phase === "waiting" ? "Finding your next conversation" : phase === "matched" ? `Say hello to ${partner}` : "Meet someone new"}</h3>
-          <p>{phase === "waiting" ? "Waiting for another person. You can cancel anytime." : phase === "matched" ? "You’re connected. Send the first message." : "Tap New chat to find a conversation partner."}</p>
+          <p>{phase === "waiting" ? "Waiting for another person. You can cancel anytime." : phase === "matched" ? partnerKind === "AI" ? "You’re chatting with an AI companion — a fictional character, not a real person." : "You’re connected. Send the first message." : "Tap New chat to find a conversation partner."}</p>
         </div>}
         <div className="random-messages" role="log" aria-label="Chat messages" aria-live="polite">
           {messages.map(message => <div key={message.id} className={`message-row ${message.mine ? "my-message" : "other-message"}`}>
@@ -181,8 +200,8 @@ const OneTwoOneChat: React.FC = () => {
       </IonContent>
       <IonFooter>
         {phase === "matched" && <IonToolbar className="random-action-toolbar">
-          <IonButton className="random-action-btn random-action-btn--primary" disabled={busy} onClick={() => socketService.publish("/app/random/connect", { matchId: matchId.current })}>Keep in touch</IonButton>
-          <IonButton className="random-action-btn" fill="clear" disabled={busy} onClick={() => socketService.publish("/app/random/block", { matchId: matchId.current })}>Block & leave</IonButton>
+          {partnerKind !== "AI" && <IonButton className="random-action-btn random-action-btn--primary" disabled={busy} onClick={() => socketService.publish("/app/random/connect", { matchId: matchId.current })}>Keep in touch</IonButton>}
+          {partnerKind !== "AI" && <IonButton className="random-action-btn" fill="clear" disabled={busy} onClick={() => socketService.publish("/app/random/block", { matchId: matchId.current })}>Block & leave</IonButton>}
           <IonButton className="random-action-btn" fill="clear" onClick={() => setReportOpen(true)}>Report</IonButton>
         </IonToolbar>}
         <IonToolbar className="random-action-toolbar">

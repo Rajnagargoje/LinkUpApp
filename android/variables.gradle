@@ -1,5 +1,13 @@
 ext {
     minSdkVersion = 22
+    // 33 is the highest SDK safely supported by the pinned toolchain
+    // (Capacitor 5.6.0, Android Gradle Plugin 8.0.0, Gradle 8.0.2): every
+    // installed Capacitor plugin defaults to compile/target 33 and AGP 8.0
+    // predates SDK 34 support. Do not raise these to 34/35 in isolation --
+    // upgrade Capacitor (and its plugins), AGP and Gradle together, then
+    // raise the SDKs. See RELEASE.md, "Android SDK / Capacitor upgrade path".
+    // NOTE: target 33 is below current Google Play target-API requirements,
+    // so that upgrade is required before any Play submission.
     compileSdkVersion = 33
     targetSdkVersion = 33
     androidxActivityVersion = '1.7.0'
