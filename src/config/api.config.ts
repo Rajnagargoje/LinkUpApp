@@ -5,16 +5,23 @@
  * ONLY file you should need to touch — everything else (axiosClient,
  * userService, socketService, AuthContext) reads from here.
  */
+import { resolveApiBaseUrl } from "./apiBaseUrl";
 
 // Base host used for both REST calls and the WebSocket (SockJS) handshake.
-// In production, drive this from an env var (import.meta.env.VITE_API_HOST)
-// instead of hardcoding localhost. Also note: this won't resolve from a
-// real device/emulator — you'll need your machine's LAN IP (or 10.0.2.2
-// for the Android emulator) once you're off the browser.
-
-export const API_HOST = (
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8081"
-).replace(/\/$/, "");
+// Driven by the single env var VITE_API_BASE_URL (backend origin only, no
+// /api suffix — see .env.example). Production builds fail fast in
+// vite.config.ts when it is missing, non-HTTPS or localhost; this runtime
+// check is the second line of defence. Development defaults to
+// http://localhost:8081, which won't resolve from a real device/emulator —
+// set VITE_API_BASE_URL to your machine's LAN IP (or 10.0.2.2 for the
+// Android emulator) in .env.local once you're off the browser.
+export const API_HOST = resolveApiBaseUrl(
+  import.meta.env.VITE_API_BASE_URL,
+  import.meta.env.PROD,
+  // Development-only default; Vite replaces DEV with false in production
+  // builds, so no localhost origin is baked into the shipped bundle.
+  import.meta.env.DEV ? "http://localhost:8081" : undefined,
+);
 
 export const API_BASE_URL = `${API_HOST}/api`;
 

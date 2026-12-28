@@ -10,11 +10,12 @@ const config: CapacitorConfig = {
     },
   },
   server: {
-    // The deployed backend currently uses HTTP. Using https here makes the
-    // packaged WebView an HTTPS origin, which can block HTTP API/WebSocket
-    // calls as mixed content. Switch this back to "https" after the backend
-    // is served over HTTPS.
-    androidScheme: "http",
+    // Production-safe default: the packaged WebView origin is HTTPS, so the
+    // API and WebSocket endpoints must also be HTTPS/WSS (set at build time
+    // via VITE_API_BASE_URL). Do not revert this to "http" to make a
+    // cleartext/localhost backend work in a release build; see RELEASE.md
+    // for the debug-only localhost exception.
+    androidScheme: "https",
   },
 };
 

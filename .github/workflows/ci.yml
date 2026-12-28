@@ -1,0 +1,48 @@
+name: Frontend CI
+
+# Build/test gate only. This workflow never deploys, publishes, signs or
+# uploads anything, and needs no secrets.
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Lint, unit tests, production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Placeholder HTTPS origin so the production build is exercised the
+      # same way a real release build is (HTTPS API base baked in at build
+      # time) without pointing CI at any real backend. ".invalid" can never
+      # resolve, so nothing here can call a live service by accident.
+      VITE_API_BASE_URL: https://api.example.invalid
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies (exact lockfile)
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests (CI mode, single run)
+        run: npm run test.unit -- --run
+
+      - name: Production build
+        run: npm run build

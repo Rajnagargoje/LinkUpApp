@@ -142,6 +142,15 @@
   .settings-legal section { margin: 28px 0; }
   .settings-legal h2 { font-size: 17px; margin: 0 0 10px; }
   .settings-legal section p { margin: 0; font-size: 13px; color: var(--ion-color-medium); line-height: 1.8; overflow-wrap: anywhere; }
+
+  .moderation-report { padding: 17px; }
+  .moderation-report + .moderation-report { border-top: 1px solid var(--linkup-card-border); }
+  .moderation-report strong { display: block; font-size: 14px; }
+  .moderation-report small { display: block; margin-top: 5px; color: var(--ion-color-medium); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+  .moderation-report p { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .moderation-report summary { font-size: 12px; font-weight: 650; cursor: pointer; }
+  .moderation-evidence { color: var(--ion-color-medium); }
+  .moderation-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   @media(max-width: 360px) {
     .settings-container { padding-left: 14px; padding-right: 14px; }
     .settings-intro h1 { font-size: 24px; }

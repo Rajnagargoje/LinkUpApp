@@ -21,6 +21,7 @@ vi.mock("@ionic/react", async () => {
     }),
     IonButton: ({ children, onClick, disabled, "aria-label": label }: any) => <button onClick={onClick} disabled={disabled} aria-label={label}>{children}</button>,
     IonInput: ({ onIonInput, onKeyDown, value, disabled, "aria-label": label }: any) => <input aria-label={label} value={value} disabled={disabled} onKeyDown={onKeyDown} onChange={e => onIonInput({ detail: { value: e.target.value } })} />,
+    IonToggle: ({ children, checked, onIonChange }: any) => <label>{children}<input type="checkbox" checked={checked} onChange={e => onIonChange({ detail: { checked: e.target.checked } })} /></label>,
   };
 });
 
@@ -35,7 +36,7 @@ describe("random chat", () => {
     render(<OneTwoOneChat />);
     expect(screen.getByLabelText("Message")).toBeDisabled();
     fireEvent.click(screen.getByText("New chat"));
-    expect(socketService.publish).toHaveBeenCalledWith("/app/random/join", { language: "", interests: [] });
+    expect(socketService.publish).toHaveBeenCalledWith("/app/random/join", { language: "", interests: [], aiFallback: false });
     event({ type: "WAITING" });
     event({ type: "MATCHED", matchId: "match1", partner: "bob" });
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Hello" } });
@@ -56,7 +57,7 @@ describe("random chat", () => {
     event({ type: "ENDED", matchId: "match1", message: "Partner left" });
     expect(socketService.publish).toHaveBeenLastCalledWith("/app/random/leave", {});
     event({ type: "ENDED", message: "Chat ended." });
-    expect(socketService.publish).toHaveBeenLastCalledWith("/app/random/join", { language: "", interests: [] });
+    expect(socketService.publish).toHaveBeenLastCalledWith("/app/random/join", { language: "", interests: [], aiFallback: false });
   });
 
   it("disables sending on disconnect and leaves on unmount", () => {
@@ -68,5 +69,39 @@ describe("random chat", () => {
     view.unmount();
     expect(socketService.publish).toHaveBeenLastCalledWith("/app/random/leave", {});
     expect(socketService.unsubscribe).toHaveBeenCalledWith("random-chat");
+  });
+
+  it("sends aiFallback only after the user explicitly enables AI companion mode", () => {
+    render(<OneTwoOneChat />);
+    const toggle = screen.getByLabelText(/AI companion mode/);
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(screen.getByText("New chat"));
+    expect(socketService.publish).toHaveBeenLastCalledWith("/app/random/join", { language: "", interests: [], aiFallback: false });
+    event({ type: "ENDED", message: "Chat ended." });
+    // Preferences card remounts in the ended phase; re-query the toggle.
+    const toggleAfterEnd = screen.getByLabelText(/AI companion mode/);
+    fireEvent.click(toggleAfterEnd);
+    expect(toggleAfterEnd).toBeChecked();
+    fireEvent.click(screen.getByText("New chat"));
+    expect(socketService.publish).toHaveBeenLastCalledWith("/app/random/join", { language: "", interests: [], aiFallback: true });
+  });
+
+  it("labels an AI match persistently as a fictional AI companion, never a registered member", () => {
+    render(<OneTwoOneChat />);
+    event({ type: "MATCHED", matchId: "ai1", partner: "Mira", partnerKind: "AI", personaProfile: "A fictional travel writer." });
+    expect(screen.getAllByText(/AI companion — fictional character/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Mira is not a real person/)).toBeInTheDocument();
+    expect(screen.queryByText(/Registered member/)).toBeNull();
+    expect(screen.queryByText("Keep in touch")).toBeNull();
+    expect(screen.getByText("Report")).toBeInTheDocument();
+  });
+
+  it("labels guest and registered-member partners correctly", () => {
+    render(<OneTwoOneChat />);
+    event({ type: "MATCHED", matchId: "g1", partner: "visitor", partnerKind: "HUMAN", partnerGuest: true });
+    expect(screen.getByText(/· Guest/)).toBeInTheDocument();
+    expect(screen.queryByText(/Registered member/)).toBeNull();
+    event({ type: "MATCH_UPDATED", matchId: "g1", partner: "visitor", partnerKind: "HUMAN", partnerGuest: false });
+    expect(screen.getByText(/· Registered member/)).toBeInTheDocument();
   });
 });

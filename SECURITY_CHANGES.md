@@ -61,7 +61,7 @@ updateStatus: "/user/status",  // PATCH { status }
 me: "/details",                // GET current user (was already in your code)
 ```
 
-The WebSocket endpoint is assumed to be `http://localhost:8081/chat`
+The WebSocket endpoint is `${VITE_API_BASE_URL}/chat` (development default `http://localhost:8081/chat`; production requires an HTTPS `VITE_API_BASE_URL` — see README.md)
 (matches what was already in `RoomChatPage.tsx`), with the JWT sent as an
 `Authorization` STOMP CONNECT header — confirm your backend's
 `ChannelInterceptor` actually reads it from there.

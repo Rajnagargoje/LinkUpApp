@@ -91,7 +91,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     setIsBootstrapping(false);
   }, []);
 
-  // React to forced logouts triggered anywhere in the app (401/403 from
+  // React to forced logouts triggered anywhere in the app (401 from
   // axiosClient, or an expired-token check from another browser tab).
   useEffect(() => {
     const handleForcedLogout = () => {

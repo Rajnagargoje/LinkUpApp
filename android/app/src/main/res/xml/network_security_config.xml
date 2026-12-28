@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Production network security policy: cleartext (plain HTTP) traffic is
+  blocked for every host and only system-trusted certificates are accepted.
+
+  There is deliberately no domain exception here: no production API domain
+  has been chosen yet, and none should be invented in this file. The API
+  must be served over HTTPS/WSS. For a debug-only localhost exception during
+  local development, follow RELEASE.md ("Local development against a
+  localhost backend") and never ship that exception in a release build.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

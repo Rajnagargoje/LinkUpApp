@@ -1,5 +1,64 @@
 apply plugin: 'com.android.application'
 
+// ---------------------------------------------------------------------------
+// Release version + signing inputs (see RELEASE.md).
+//
+// Values come from environment variables first, then Gradle properties
+// (command line -P..., or ~/.gradle/gradle.properties -- never a file in this
+// repo). No keystore, password or alias is stored in the repo, and none is
+// created by this build.
+//
+//   LINKUP_VERSION_CODE          / -PlinkupVersionCode          (default 2)
+//   LINKUP_VERSION_NAME          / -PlinkupVersionName          (default 1.0.1)
+//   LINKUP_UPLOAD_STORE_FILE     / -PlinkupUploadStoreFile
+//   LINKUP_UPLOAD_STORE_PASSWORD / -PlinkupUploadStorePassword
+//   LINKUP_UPLOAD_KEY_ALIAS      / -PlinkupUploadKeyAlias
+//   LINKUP_UPLOAD_KEY_PASSWORD   / -PlinkupUploadKeyPassword
+//
+// Signing is applied only when all four upload values are provided. If none
+// are provided the release build is left unsigned (useful for local checks);
+// if only some are provided the build fails fast instead of silently
+// producing an unsigned or wrongly signed artifact.
+// ---------------------------------------------------------------------------
+def linkupEnvOrProperty = { String envName, String propertyName ->
+    def value = System.getenv(envName)
+    if (value == null || value.trim().isEmpty()) {
+        value = project.hasProperty(propertyName) ? project.property(propertyName)?.toString() : null
+    }
+    return (value == null || value.trim().isEmpty()) ? null : value.trim()
+}
+
+def linkupVersionCodeValue = linkupEnvOrProperty('LINKUP_VERSION_CODE', 'linkupVersionCode')
+def linkupVersionCode = 2
+if (linkupVersionCodeValue != null) {
+    try {
+        linkupVersionCode = Integer.parseInt(linkupVersionCodeValue)
+    } catch (NumberFormatException e) {
+        throw new GradleException("LINKUP_VERSION_CODE / linkupVersionCode must be an integer, got: ${linkupVersionCodeValue}")
+    }
+    if (linkupVersionCode <= 0) {
+        throw new GradleException("LINKUP_VERSION_CODE / linkupVersionCode must be > 0, got: ${linkupVersionCode}")
+    }
+}
+def linkupVersionName = linkupEnvOrProperty('LINKUP_VERSION_NAME', 'linkupVersionName') ?: '1.0.1'
+
+def linkupUploadStoreFile = linkupEnvOrProperty('LINKUP_UPLOAD_STORE_FILE', 'linkupUploadStoreFile')
+def linkupUploadStorePassword = linkupEnvOrProperty('LINKUP_UPLOAD_STORE_PASSWORD', 'linkupUploadStorePassword')
+def linkupUploadKeyAlias = linkupEnvOrProperty('LINKUP_UPLOAD_KEY_ALIAS', 'linkupUploadKeyAlias')
+def linkupUploadKeyPassword = linkupEnvOrProperty('LINKUP_UPLOAD_KEY_PASSWORD', 'linkupUploadKeyPassword')
+def linkupSigningValues = [linkupUploadStoreFile, linkupUploadStorePassword, linkupUploadKeyAlias, linkupUploadKeyPassword]
+def linkupSigningProvidedCount = linkupSigningValues.count { it != null }
+if (linkupSigningProvidedCount > 0 && linkupSigningProvidedCount < linkupSigningValues.size()) {
+    throw new GradleException(
+        'Incomplete release signing config: provide all of LINKUP_UPLOAD_STORE_FILE, ' +
+        'LINKUP_UPLOAD_STORE_PASSWORD, LINKUP_UPLOAD_KEY_ALIAS and LINKUP_UPLOAD_KEY_PASSWORD ' +
+        '(or the matching linkupUpload* Gradle properties), or none of them for an unsigned build.')
+}
+def linkupHasReleaseSigning = linkupSigningProvidedCount == linkupSigningValues.size()
+if (linkupHasReleaseSigning && !file(linkupUploadStoreFile).exists()) {
+    throw new GradleException("LINKUP_UPLOAD_STORE_FILE does not exist: ${linkupUploadStoreFile}")
+}
+
 android {
     namespace "com.linkup.app"
     compileSdkVersion rootProject.ext.compileSdkVersion
@@ -7,8 +66,8 @@ android {
         applicationId "com.linkup.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode linkupVersionCode
+        versionName linkupVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,10 +75,29 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (linkupHasReleaseSigning) {
+            release {
+                storeFile file(linkupUploadStoreFile)
+                storePassword linkupUploadStorePassword
+                keyAlias linkupUploadKeyAlias
+                keyPassword linkupUploadKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // R8 minification + resource shrinking. Keep rules for the
+            // Capacitor bridge and the app's own plugin are in
+            // proguard-rules.pro; Capacitor core also ships consumer rules.
+            // A minified release build must be smoke-tested on a real device
+            // before any Play upload (see RELEASE.md).
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (linkupHasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }
